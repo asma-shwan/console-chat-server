@@ -4,75 +4,122 @@ Date: 2026-12-05
 Owner: Asma Shwan
 Status: waiting for approval
 
-## 1. Intent
+This replaces an earlier design written the same day, before the teacher's
+assignment sheet was available. Asma asked to drop that design and start
+again from the sheet. Nothing from the earlier design applies unless it is
+written here.
 
-A chat application for a university practice project. One Java server and
-many Java clients, all running in the terminal. People register an account,
-log in, and chat.
+## 1. The assignment
 
-The point of the project is to demonstrate five things at an intermediate
-level, without unnecessary complexity: object-oriented design, networking,
-multithreading, database management, and account authentication. Asma has to
-be able to read every part of it and explain it to an examiner.
+The teacher's sheet, word for word. It is the source of truth.
 
-She will develop and test it on her own computer, running one server and
-several clients.
+> **Project 2: Console Chat Server with Accounts**
+>
+> **Objective:** Implement a multi-client chat system with user registration,
+> login, and chat room functionality using sockets and JDBC.
+>
+> **Description:** Users register and log in to chat rooms. Messages and
+> accounts are stored in a database. Server handles each client on a separate
+> thread.
+>
+> **Functional Requirements:**
+> 1. TCP-based multi-client chat server
+> 2. User authentication (register/login)
+> 3. Join rooms, send messages, get history
+> 4. Store chat logs in database
+>
+> **Database Schema:**
+>
+>     CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, password TEXT);
+>     CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, room TEXT, content TEXT, created_at INTEGER);
+>
+> **Protocol Example:**
+>
+>     REGISTER user1 pass1
+>     LOGIN user1 pass1
+>     JOIN room1
+>     MSG room1 Hello all!
+>     HISTORY room1 5
+>     QUIT
 
-## 2. Goals
+## 2. Intent
 
-Accounts:
+Build what the sheet asks for, in a way Asma can read and explain to her
+teacher. It is a university assignment, so it will be judged against the
+sheet.
 
-- Register a new account.
-- Log in and log out.
-- Usernames are unique.
-- Passwords are stored hashed, never as plain text.
-- Accounts are saved in SQLite and survive a server restart.
-- One account cannot be logged in twice at the same time.
+Three rules follow from that:
 
-Chat:
+- The six protocol lines in the sheet work exactly as written, whether typed
+  by hand in `telnet` or `nc`, or in our own client.
+- The two tables have exactly the columns the sheet gives.
+- Where the sheet is silent, pick the simplest behaviour that does not
+  contradict it, and never one that could make the teacher's own test fail.
 
-- One public chat room.
-- Private messages between two users.
-- A list of who is online.
-- A timestamp on every message.
-- Message history is saved.
-- Many users can chat at the same time.
+## 3. Goals
 
-## 3. Non-goals
+Each one maps to the sheet:
 
-These are left out on purpose:
+| Sheet | What is built |
+|---|---|
+| TCP-based multi-client chat server | A Java server on a TCP port. Many clients connected at once. |
+| Each client on a separate thread | One thread per connected client. |
+| Register / login | `REGISTER` and `LOGIN`. Accounts stored in the database. |
+| Join rooms | `JOIN`. Any number of rooms; a room appears when someone joins it. |
+| Send messages | `MSG`. Everyone in that room receives it. |
+| Get history | `HISTORY`. The last N messages of a room, from the database. |
+| Store chat logs in database | Every message is saved in `messages`. |
+| Sockets and JDBC | `java.net` sockets; JDBC with the SQLite driver. |
 
-- Admin roles, kicking, banning (Asma said no admin controls).
-- More than one room.
-- A graphical or web client. Telnet as a client.
-- Encrypting the traffic (TLS). See Known limitations.
-- Keeping a private message for someone who is offline and delivering it later.
-- Changing or resetting a password, deleting an account.
-- File transfer, editing or deleting messages, text formatting.
-- Automatic reconnect.
-- Limiting login attempts.
-- Packaging as a service or a Docker image.
+One thing is added that the sheet does not list: a small Java console client
+(see Approaches). The server does not depend on it.
 
-## 4. Anti-goals
+## 4. Non-goals
+
+Not in the sheet, so not built:
+
+- Private messages.
+- A list of online users, a list of rooms.
+- A logout command, a leave-room command. You leave by `QUIT` or by closing.
+- Stopping one account from being logged in twice. The sheet does not forbid
+  it, and refusing could break a teacher's test that reuses `user1`.
+- Hidden password typing. The password is part of the command line, as the
+  sheet shows.
+- Admin roles, encryption of the traffic (TLS), a graphical client,
+  automatic reconnect, changing a password.
+
+Asma can ask for any of these as an extra later. Each would be a new command
+or rule on top of the sheet.
+
+## 5. Anti-goals
 
 The project fails, even if it works, when any of these is true:
 
+- A line from the sheet's protocol example is refused or needs different
+  typing.
+- The tables differ from the sheet's schema (other column names, extra
+  columns, missing columns).
 - It uses frameworks or heavy libraries (Spring, Netty, an ORM, a JSON
   library, a terminal UI library). The only runtime dependency is the SQLite
-  JDBC driver, plus whatever small thing is needed to silence that driver's
-  logging warning.
+  JDBC driver, plus whatever small thing silences that driver's logging
+  warning.
 - The code is too clever to explain. Prefer plain classes, clear names and
   short methods. Where a threading decision is made, a short comment says why.
-- A plain-text password is stored or printed anywhere: database, server log,
-  error message.
+- A plain-text password is stored in the database or printed in the server
+  log.
 
-## 5. Constraints
+## 6. Constraints
 
-Decided by Asma:
+From the sheet:
 
-- Java 21, Maven, SQLite, plain Java TCP sockets (`java.net`), multithreading,
-  password hashing, console interface, client and server as separate programs.
-- A custom Java client, not Telnet.
+- TCP sockets, JDBC, one thread per client, the schema, the protocol lines.
+- The schema uses `AUTOINCREMENT`, which is SQLite syntax, so the database is
+  SQLite.
+
+From Asma (the sheet says nothing about these):
+
+- Java 21 and Maven.
+- She runs it on her own computer: one server and several clients.
 
 From the environment:
 
@@ -81,354 +128,350 @@ From the environment:
   reached from inside that container (`docker exec asmashwan-dev ...`).
 - The container is Debian 12, x64, user `node`, no root and no `sudo`. It has
   internet access. It has no Java and no Maven.
-- JDK 21 (Eclipse Temurin) and Maven (latest stable 3.9.x) are unpacked under
-  `/home/legends/asmashwan/.tools/`. That folder already exists and holds
-  `platform-tools`, which must not be touched. The Maven local repository also
-  lives under `.tools`, so nothing is written outside Asma's encrypted folder.
+- JDK 21 (Eclipse Temurin) and Maven (latest stable 3.9.x) go under
+  `/home/legends/asmashwan/.tools/`. They are not there yet: downloading and
+  unpacking them is the first step of the build. That folder already exists
+  and holds `platform-tools`, which must not be touched.
+- Nothing is written outside Asma's encrypted folder. The Maven local
+  repository lives under `.tools`, and for runs in the container Java's
+  temporary folder points inside her folder too. Both are set from the
+  environment, not in `pom.xml`, so the project stays portable.
 - The same project must build and run on Asma's own computer. Its operating
   system is not known, so nothing may depend on one: no shell scripts are
   needed to build or run, and the README covers Windows and macOS/Linux.
 
-## 6. Approaches
+## 7. Approaches
 
-Three ways were considered. All use Java 21, Maven, SQLite, TCP sockets and
-salted password hashing.
+The sheet already fixes the big choices: a text protocol with one command per
+line, one thread per client, sockets and JDBC. Sending Java objects or JSON
+instead would contradict the protocol example, so those are out.
 
-**A. Text lines and one thread per client (picked).** Client and server send
-one line of text per message. The server gives each connected client its own
-thread from a thread pool. One Maven project with three packages: `server`,
-`client`, `common`. Easy to read, debug and explain, and the multithreading
-is plainly visible. Cost: a small message parser written by hand.
+What is still open is the client, because the sheet only asks for a server.
 
-**B. Java objects over the socket.** Both sides send serialized objects with
-`ObjectOutputStream`. More classes to show for OOP and no parsing. Cost:
-Java's built-in serialization is considered unsafe and is discouraged, and it
-is hard to see what went wrong on the wire.
+**A. A thin Java client where you type the sheet's commands (picked).** The
+client connects, sends each typed line as it is, and prints each line the
+server sends. It has two threads: one reads the keyboard, one listens to the
+server. The server's lines are already readable text. What the teacher sees
+on screen matches the sheet, and `telnet` or `nc` work just as well. Cost:
+you type `MSG room1 hello` in full every time.
 
-**C. JSON messages, virtual threads, separate Maven modules.** Closer to
-industry practice. Cost: an extra library, more Maven setup, and virtual
-threads hide the thread handling the project is meant to show.
+**B. A friendly client with its own commands.** You type `/join room1` and
+then plain text; the client translates to the protocol. Nicer to chat in.
+Cost: more code to explain, and the screen no longer looks like the sheet.
 
-Asma picked A. It shows all five topics with the least extra complexity.
+**C. No client.** Only the server; test with `telnet` or `nc`. Least code.
+Cost: nothing to show for client-side sockets, and Windows has no `telnet`
+or `nc` installed by default.
 
-## 7. Design
+Claude picked A and proposed it to Asma. It is the smallest client that
+still shows client-side networking and a second thread, and it keeps the
+screen identical to the sheet.
 
-Parts marked *(proposal)* were filled in by Claude and shown to Asma. She has
-not objected, but she has not explicitly confirmed each one either.
+## 8. Design
 
-### 7.1 Project layout
+Everything in this section that the sheet does not state is Claude's
+proposal. Section 11 lists those calls in one place for Asma to check.
 
-One Maven project, `console-chat-server`. Base package `chat`, with:
+### 8.1 Project layout
 
-- `chat.common`: what both sides share. The protocol (verbs, parsing a line,
-  building a line) and the validation rules.
-- `chat.server`: the server.
-- `chat.client`: the client.
+One Maven project, `console-chat-server`. Base package `chat`, with
+`chat.server` and `chat.client`.
 
 The build produces two runnable jars, each with everything it needs inside:
 
     java -jar chat-server.jar [port] [database-file]
     java -jar chat-client.jar [host] [port]
 
-Defaults *(proposal)*: port `5000`, database file `chat.db` in the current
-folder, host `localhost`.
+Defaults: port `5050`, database file `chat.db` in the current folder, host
+`localhost`. Port 5000 is avoided because a Mac keeps it busy (AirPlay).
 
-### 7.2 What the user sees *(proposal)*
+### 8.2 What a session looks like
 
-    Connected to chat server at localhost:5000
-    Type /register <username> or /login <username>. /help lists all commands.
+Two terminals. Lines without a prefix are typed by the user.
 
-    /login asma
-    Password: (hidden)
-    Welcome, asma. 3 users online.
-    --- last 20 messages ---
-    [14:02] bilal: hi everyone
-    [14:03] sara: hello
-    ---
-    good afternoon
-    [14:05] asma: good afternoon
-    [14:05] * omar joined
-    /pm bilal are you free?
-    [14:06] (private to bilal) are you free?
-    [14:06] (private from bilal) yes
-    /users
-    Online (4): asma, bilal, omar, sara
-    /logout
-    Logged out.
+    Terminal 1 (user1)                      Terminal 2 (user2)
 
-Client commands:
+    OK Welcome. Commands: REGISTER LOGIN JOIN MSG HISTORY QUIT
+    REGISTER user1 pass1
+    OK Registered user1. Now log in.
+    LOGIN user1 pass1
+    OK Logged in as user1
+    JOIN room1
+    OK Joined room1
+                                            (user2 logs in)
+                                            JOIN room1
+                                            OK Joined room1
+    * user2 joined room1
+    MSG room1 Hello all!
+    [room1] 14:05 user1: Hello all!         [room1] 14:05 user1: Hello all!
+    HISTORY room1 5
+    --- room1: last 1 messages ---
+    [room1] 2026-12-05 14:05 user1: Hello all!
+    --- end ---
+    QUIT
+    OK Bye
+                                            * user1 left room1
 
-| Typed | Does |
-|---|---|
-| `/register <username>` | Asks for a password twice (hidden), creates the account. Does not log in. |
-| `/login <username>` | Asks for the password (hidden), logs in. |
-| any line not starting with `/` | Sends it to the public room. |
-| `/pm <username> <text>` | Private message. |
-| `/users` | Who is online. |
-| `/history` | Last 50 public messages. |
-| `/history <username>` | Last 50 private messages between you and that user. |
-| `/logout` | Logs out. The connection stays open, so you can log in again. |
-| `/quit` | Closes the client. End of input (Ctrl+D, Ctrl+Z) and Ctrl+C do the same. |
-| `/help` | Lists the commands. |
+### 8.3 Protocol
 
-A line that starts with `/` but is not a known command is not sent. The
-client prints `Unknown command. Type /help.`
+Text over TCP, UTF-8, one message per line ending in `\n` (a `\r` before it
+is ignored, so `telnet` works). A line longer than 1024 characters is refused.
 
-Display rules:
-
-- Public message: `[HH:mm] sender: text`
-- Private message you sent: `[HH:mm] (private to bob) text`
-- Private message you received: `[HH:mm] (private from alice) text`
-- Notice: `[HH:mm] * text`
-- A message from an earlier day shows the date too: `[yyyy-MM-dd HH:mm]`.
-- Times are shown in the local time zone of the client's computer.
-- A success reply is printed as it is. A failure is printed as `Error: text`.
-
-Hidden password input uses `System.console()`. When there is no console
-(input is redirected, or some IDE run windows), the client reads the password
-as a normal visible line and says so in one line first.
-
-### 7.3 Rules
-
-*(proposal)*
-
-- **Username:** 3 to 16 characters; English letters (A to Z, a to z), digits
-  and underscore only. Unique ignoring case (`Asma` and `asma` are the same
-  account). Shown the way it was registered. Login accepts any case. Only
-  usernames are limited this way: message text can be in any language.
-- **Password:** 6 to 64 characters, any characters, spaces allowed.
-- **Message text:** 1 to 500 characters after trimming spaces at both ends.
-- **Registering** does not log you in.
-- **Login failure** says `Wrong username or password` for both causes.
-- **Second login:** if the account is already online, the new login is
-  refused with `This account is already logged in`. The first session stays.
-- **Join and leave:** when someone logs in, logs out or disconnects, everyone
-  else who is logged in gets a notice (`* sara joined`, `* sara left`). Notices
-  are not saved.
-- **Private messages:** only to a user who is online. Otherwise
-  `bilal is offline`. An unknown name gives `No such user`. You cannot message
-  yourself. Private messages are saved, and both sides can read them later
-  with `/history <username>`, also when the other person is offline.
-- **History on login:** the last 20 public messages, oldest first.
-- **Server time:** the server stamps each message when it receives it. That
-  one timestamp is saved and sent to everyone.
-- **Sending:** the sender gets their own public message back from the server
-  like everyone else, so the screen shows the same line and time for all.
-
-### 7.4 Protocol
-
-Text over TCP. UTF-8 on the socket, always. One message per line, ending in
-`\n` (a `\r` before it is ignored). A line is a verb in capitals, then
-arguments separated by one space. The last argument may contain spaces: it is
-the rest of the line. A line longer than 1024 characters is refused.
-
-Client to server:
+Client to server. These six verbs are the whole protocol, exactly as in the
+sheet. The verb is accepted in any letter case.
 
 | Line | Allowed when | Meaning |
 |---|---|---|
-| `REGISTER <username> <password>` | logged out | Create an account. |
-| `LOGIN <username> <password>` | logged out | Log in. |
-| `MSG <text>` | logged in | Public message. |
-| `PM <username> <text>` | logged in | Private message. |
-| `USERS` | logged in | Ask who is online. |
-| `HISTORY` | logged in | Last 50 public messages. |
-| `HISTORY <username>` | logged in | Last 50 private messages with that user. |
-| `LOGOUT` | logged in | Log out, keep the connection. |
+| `REGISTER <username> <password>` | not logged in | Create an account. Does not log in. |
+| `LOGIN <username> <password>` | not logged in | Log in. |
+| `JOIN <room>` | logged in | Enter a room. The room appears if it is new. |
+| `MSG <room> <text>` | logged in, and in that room | Send text to the room. The text is the rest of the line. |
+| `HISTORY <room> <count>` | logged in, and in that room | The last `count` messages of the room, oldest first. `count` may be left out; then it is 10. |
 | `QUIT` | always | Close the connection. |
 
-A verb used in the wrong state, an unknown verb or a badly formed line gets
-an `ERR` reply. The connection stays open.
+Server to client. Every line is ready to show to a person as it is:
 
-Server to client:
-
-| Line | Meaning |
+| Line starts with | Meaning |
 |---|---|
-| `OK <text>` | The last command worked. The text is for display. |
-| `ERR <text>` | The last command failed. The text is for display. |
-| `MSG <millis> <sender> <text>` | A public message. |
-| `PM <millis> <sender> <recipient> <text>` | A private message. Goes to both the sender and the recipient. |
-| `INFO <millis> <text>` | A notice: join, leave, server shutting down. |
-| `USERS <name> <name> ...` | Online users, in alphabetical order. |
-| `HISTORY_BEGIN <title>` | Start of a block of old messages. |
-| `HISTORY_END` | End of that block. |
+| `OK ` | The command worked. |
+| `ERR ` | The command failed, with the reason. The connection stays open. |
+| `[room] HH:mm user: text` | A live message in a room. |
+| `* ` | A notice: someone joined or left a room, or the server is stopping. |
+| `--- ` | Start and end of a history block. Lines between them are old messages with date and time: `[room] yyyy-MM-dd HH:mm user: text`. |
 
-`<millis>` is the server's time in milliseconds since 1970 (UTC). Between
-`HISTORY_BEGIN` and `HISTORY_END` the server sends ordinary `MSG` or `PM`
-lines, oldest first. The server sends a history block as one unit, so a live
-message cannot land in the middle of it.
+Times are shown in the time zone of the server's computer.
 
-The server decides everything. The client only turns typed commands into
-protocol lines and turns protocol lines into text on the screen.
+A wrong number of arguments gets a usage reply, for example
+`ERR Usage: MSG <room> <text>`. An unknown verb gets
+`ERR Unknown command`, followed by the list of commands.
 
-### 7.5 Server
+### 8.4 Rules
+
+- **Username:** 3 to 16 characters; English letters, digits and underscore.
+  Exact match: `Asma` and `asma` are different accounts.
+- **Password:** 4 to 64 characters, no spaces (it is one word in the
+  protocol). The sheet's `pass1` must be accepted.
+- **Room name:** 1 to 20 characters; English letters, digits, underscore and
+  dash. Exact match.
+- **Message text:** 1 to 500 characters after trimming spaces at both ends.
+  Any language.
+- **History count:** a whole number from 1 to 100. Anything else gives an
+  `ERR`; the number is not quietly changed.
+- **Register:** a taken name gives `ERR Username already taken`. Registering
+  does not log you in; the sheet's example registers and then logs in.
+- **Login:** a wrong name or wrong password both give
+  `ERR Wrong username or password`. `LOGIN` or `REGISTER` while already
+  logged in gives `ERR Already logged in as <name>`.
+- **Before login,** only `REGISTER`, `LOGIN` and `QUIT` work. Anything else
+  gives `ERR Log in first`.
+- **The same account** may be logged in from two clients at once. Each
+  connection has its own set of joined rooms.
+- **Rooms:** a connection can be in several rooms at once; that is why `MSG`
+  names the room. Joining a room you are already in gives
+  `OK Already in <room>`. A room is not stored in its own table: it exists
+  while someone is in it, and its past messages stay in `messages`.
+- **Join and leave notices:** when a connection joins a room, the others in
+  that room see `* user2 joined room1`. When it quits or disconnects, the
+  others in each of its rooms see `* user2 left room1`. Notices are not saved.
+- **MSG:** you must have joined the room, otherwise `ERR Join <room> first`.
+  The server stamps the time, saves the message, then sends it to every
+  connection in the room, the sender included. That returned line is the
+  sender's confirmation; there is no separate `OK`.
+- **HISTORY:** you must have joined the room. The reply is a block as in 8.2.
+  A room with no messages gives an empty block. The block is sent as one
+  unit, so a live message cannot land in the middle of it.
+- **QUIT:** the server replies `OK Bye`, removes the connection from its
+  rooms, and closes it.
+
+### 8.5 Server
 
 The main parts. Class names are suggestions.
 
 - **ServerMain:** reads the port and database file, opens the database, starts
   the server.
 - **ChatServer:** owns the `ServerSocket`. One thread accepts connections.
-  Each accepted connection becomes a `ClientHandler` that runs on a thread
-  from a thread pool (`ExecutorService`). At most 100 clients at once
-  *(proposal)*; one more gets `ERR Server is full` and is closed.
-- **ClientHandler:** one per connection. Reads lines, parses them, checks
-  whether the verb is allowed in the current state (logged out, or logged in
-  as someone), calls the services, sends replies.
-- **OnlineUsers:** who is logged in right now, and the handler for each. It
-  is shared by all threads, so it must be thread-safe. Claiming a username at
-  login is a single atomic step. That is what makes "no double login" hold
-  when two clients try at the same instant.
+  Each accepted connection gets a `ClientHandler` running on its own thread.
+- **ClientHandler:** one per connection. Reads lines, splits them into verb
+  and arguments, checks whether the verb is allowed in the current state,
+  calls the services, sends replies. Remembers who is logged in on this
+  connection and which rooms it has joined.
+- **Rooms:** which connections are in which room. Shared by all threads, so
+  it must be thread-safe. Sends a line to everyone in a room.
 - **AccountService:** register and check a login. Uses `PasswordHasher` and
   the database.
 - **PasswordHasher:** PBKDF2 with HMAC-SHA256, which is built into Java, so
-  no extra library *(proposal)*. A new random 16-byte salt per user, 600,000
-  iterations. The salt and the iteration count are stored with the hash.
-  Comparison takes the same time whether it matches or not.
-- **MessageStore:** saves messages, reads back the last N public messages and
-  the last N private messages between two users.
-- **Database:** opens SQLite and creates the tables when they do not exist.
+  no extra library. A new random 16-byte salt per user, 600,000 iterations.
+  The salt, the iteration count and the hash are stored together as one text
+  value in the `password` column. Comparison takes the same time whether it
+  matches or not.
+- **MessageStore:** saves a message; reads back the last N messages of a
+  room with the sender's username.
+- **Database:** opens SQLite and creates the two tables when they do not
+  exist.
 
 Threading rules:
 
 - Several threads may send to the same client at once (its own handler, and
-  other handlers that are broadcasting). Sending one line, or one history
-  block, to a client is done under a lock for that client, so lines never mix.
+  other handlers sending to a room). Sending one line, or one history block,
+  to a client is done under a lock for that client, so lines never mix.
 - Database access must be safe when many handler threads use it together.
-- A message is saved first and broadcast after. If saving fails, it is not
-  broadcast, so the screen and the history never disagree.
+- Registering a name is "check that it is free, then insert" as one locked
+  step, because the sheet's table has no unique rule to fall back on.
+- A message is saved first and sent to the room after. If saving fails, it
+  is not sent, so the screen and the history never disagree.
+- Nobody in a room misses a message. When two people send at the same
+  instant, two clients may show those two lines in a different order; the
+  order in the history (by `id`) is the official one. No room-wide lock is
+  added to prevent that.
 
 What happens when things go wrong:
 
 - **A client vanishes** (closed window, killed program): its handler notices,
-  removes the user from `OnlineUsers`, tells the others, closes the socket.
-  This cleanup always runs, whatever ended the handler. There is no heartbeat
-  (no ping lines in the protocol); see Known limitations.
-- **Sending to one client fails:** that client is dropped. The broadcast
-  continues to everyone else.
+  removes the connection from its rooms, tells the others, closes the socket.
+  This cleanup always runs, whatever ended the handler.
+- **Sending to one client fails:** that client is dropped. The others in the
+  room still get the message.
 - **A database error during a command:** the client gets
   `ERR Server error, try again`. The server logs the details. The connection
   stays open.
 - **The port is in use:** the server prints a clear message and exits with
   code 1.
 - **The server is stopped (Ctrl+C):** it tells the clients
-  (`INFO ... Server is shutting down`), closes the connections, the thread
-  pool and the database.
+  (`* Server is shutting down`), closes the connections and the database.
 
 The server prints a log line with a timestamp for: start, stop, connection
-opened and closed, register, login (success and failure), logout, and errors.
-It never logs a password. It does not log the text of private messages.
+opened and closed, register, login (success and failure), join, and errors.
+It never logs a password, so it never logs a raw `REGISTER` or `LOGIN` line.
 
-### 7.6 Database
+### 8.6 Database
 
-One SQLite file with two tables.
+One SQLite file. The tables are created with the sheet's statements, changed
+only by adding `IF NOT EXISTS` so the server can start a second time:
 
-`users`
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, password TEXT);
+    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, room TEXT, content TEXT, created_at INTEGER);
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | integer, primary key | |
-| `username` | text, not null | unique ignoring case |
-| `password_hash` | text, not null | hash with its salt and iteration count |
-| `created_at` | integer, not null | milliseconds since 1970 |
+No other tables, columns or indexes.
 
-`messages`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | integer, primary key | |
-| `sender_id` | integer, not null | refers to `users.id` |
-| `recipient_id` | integer, may be null | null means the public room |
-| `body` | text, not null | |
-| `sent_at` | integer, not null | milliseconds since 1970 |
+- `users.password` holds the password hash, never the password itself.
+- `messages.user_id` is the sender's `users.id`.
+- `messages.created_at` is `System.currentTimeMillis()`: milliseconds since
+  1970.
+- History is read newest-first by `id` with a limit, then shown oldest first,
+  joined to `users` for the name.
 
 Every query uses a `PreparedStatement` with parameters. No SQL is built by
-joining strings with user input. The unique rule on `username` in the
-database is the final guard against two people registering the same name at
-the same instant.
+joining strings with user input.
 
-### 7.7 Client
+### 8.7 Client
 
-- **ClientMain:** reads host and port, connects, starts the two loops.
-- **Input loop** (main thread): reads what the user types, handles the
-  `/commands`, sends protocol lines.
-- **Listener** (second thread): reads lines from the server and prints them
-  in the formats above.
+- **ClientMain:** reads host and port, connects.
+- **Main thread:** reads each line the user types and sends it unchanged.
+- **Listener thread:** prints each line the server sends, unchanged.
 
-When the server cannot be reached, the client prints a clear message and
-exits with code 1. When the connection drops later, it prints
-`Disconnected from server.` and exits.
+The client knows nothing about the commands. When the server closes the
+connection (after `QUIT`, or when the server stops), the client prints
+`Disconnected from server.` and exits. End of input (Ctrl+D, Ctrl+Z) or
+Ctrl+C closes the connection and exits. When the server cannot be reached,
+the client prints a clear message and exits with code 1.
 
-### 7.8 Tests
+### 8.8 Tests
 
 Automated tests with JUnit, all run by one Maven command, with no manual
 setup. They use a temporary database file and a free port chosen at run time.
 For that, the server must be startable and stoppable from inside a test.
 
-- Protocol: parsing and building every kind of line, including bad lines.
-- Validation rules for usernames, passwords and message text.
+- Splitting a line into verb and arguments, including bad lines.
+- Validation rules for usernames, passwords, room names, text and count.
 - Password hasher: the right password matches, a wrong one does not, two
   hashes of the same password differ.
 - Account service and message store against a real temporary SQLite file.
-- End to end: start the server, connect several plain socket clients, and
-  walk through register, login, refused second login, public message, private
-  message, online list, history, logout and a sudden disconnect.
-- Concurrency: many clients send many messages at the same moment. Everyone
-  receives all of them and the database holds exactly that many rows.
+- **The sheet's example:** one socket sends the six lines exactly as the
+  sheet has them, and every one succeeds.
+- The schema: after start-up, the two tables have exactly the sheet's columns.
+- End to end with several plain socket clients: two users in a room see each
+  other's messages; a user in another room does not; history returns the
+  right count in the right order; commands before login are refused; a wrong
+  password is refused; a sudden disconnect produces a leave notice.
+- Concurrency: many clients send many messages to one room at the same
+  moment. Everyone receives all of them and the database holds exactly that
+  many rows.
+- After a server restart on the same database file, accounts still log in and
+  history is still there.
 
 Before the work is called done, the real server and two real clients are run
 in the container and the session is checked by eye.
 
-### 7.9 README
+### 8.9 README
 
-Written for Asma and for an examiner:
+Written for Asma and for her teacher:
 
-- What the project is.
+- What the project is, and the assignment text.
 - What to install on her own computer (JDK 21, Maven).
 - How to build, run the server, run a client. Windows and macOS/Linux.
-- The list of client commands.
-- A short map: which classes show OOP, networking, multithreading, database
-  work and authentication.
+- The six commands with an example session.
+- A short map from each line of the sheet's requirements to the classes that
+  implement it.
 - Known limitations.
 
-### 7.10 Delivery
+### 8.10 Delivery
 
 The project is its own git repository, with local commits. Nothing is pushed
 anywhere unless Asma asks. How she moves it to her own computer (her GitHub,
 or a download) is her choice at the end.
 
-## 8. Known limitations
+## 9. Known limitations
 
 These are accepted, and listed in the README:
 
 - **Traffic is not encrypted.** A password travels as plain text between
-  client and server. That is fine on one computer or a trusted network, and it
-  is not safe over the internet. Hashing protects the stored password only.
-- **Typing and incoming messages share one screen.** In a plain console, a
-  message that arrives while you are typing appears in the middle of your
-  line. Fixing that needs a terminal library, which is out of scope.
+  client and server, and it is visible on screen while typing, because the
+  sheet's protocol puts it in the command line. Hashing protects the stored
+  password only.
+- **Typing and incoming messages share one screen.** A message that arrives
+  while you are typing appears in the middle of your line.
 - **Non-Latin text depends on the terminal.** The socket is always UTF-8, but
   a Windows console may need `chcp 65001` to show Kurdish or Arabic properly.
-- **A very slow client can delay a broadcast** for a moment, because sending
-  waits for each client in turn.
-- **A silent network drop is not noticed quickly.** When a client's network
-  dies without closing the connection (Wi-Fi lost, laptop asleep), the server
-  only finds out when a later send to that client fails. Until then the user
-  still shows as online and cannot log in again. Asma runs the server and the
-  clients on one computer, where this cannot happen, so no heartbeat is built.
-- **At the instant of login**, a message sent in the same millisecond may
-  show twice (once in the history block, once live) or be missed from the
-  block. Rare, and accepted.
+- **A very slow client can delay a room message** for a moment, because
+  sending waits for each client in turn.
+- **A silent network drop is not noticed quickly.** The server only finds out
+  when a later send to that client fails. Until then the connection still
+  counts as in its rooms. Asma runs everything on one computer, where this
+  cannot happen, so no heartbeat is built.
 
-## 9. Left to the builder
+## 10. Left to the builder
 
 - Class and method names beyond the ones suggested.
-- The kind of thread pool and how the 100-client limit is enforced.
+- Plain threads or an `ExecutorService` for "one thread per client".
 - How Maven produces the two runnable jars.
 - How database access is made thread-safe (one guarded connection is enough
   at this size).
-- The exact stored format of the password hash, as long as salt and iteration
-  count are stored with it. Tests may use fewer iterations to stay fast.
+- The exact text format of the stored password hash. Tests may use fewer
+  iterations to stay fast.
 - The exact wording of `OK` and `ERR` texts not given above.
-- Whether the client prints a prompt such as `> `.
 - Library versions: the latest stable release of each, not a milestone or
   release candidate.
 - How the SQLite driver's logging warning is silenced.
+
+## 11. Claude's calls, for Asma to check
+
+The sheet does not decide these. Each is the simplest choice that does not
+contradict it.
+
+1. A thin Java client is included (approach A).
+2. Passwords are hashed, and the hash is stored in the sheet's `password`
+   column.
+3. You must `JOIN` a room before `MSG` or `HISTORY` on it.
+4. One connection can be in several rooms.
+5. The same account can be logged in twice.
+6. Join and leave notices are shown.
+7. The sender sees their own message come back as the confirmation.
+8. `HISTORY room1` without a number means 10; the most is 100.
+9. Limits: username 3 to 16, password 4 to 64, room name 1 to 20, text up to
+   500.
+10. Usernames and room names are exact match (case matters).
+11. `created_at` is in milliseconds.
+12. Usernames are kept unique by the server code, because the sheet's table
+    has no unique rule and the table is not changed.
+13. Java 21 and Maven, as Asma chose before the sheet arrived. Port 5050 and
+    the file name `chat.db` are Claude's defaults.
