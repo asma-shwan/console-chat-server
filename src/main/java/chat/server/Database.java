@@ -41,7 +41,10 @@ public final class Database implements AutoCloseable {
         return connection;
     }
 
-    /** Closes the file. Calling it a second time does nothing. */
+    /**
+     * Closes the file. Calling it a second time does nothing.
+     * It is synchronized like every other use of the connection, so it waits for a query that is still running.
+     */
     @Override
     public synchronized void close() {
         try {

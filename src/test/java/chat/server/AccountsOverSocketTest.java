@@ -212,4 +212,22 @@ class AccountsOverSocketTest extends ServerTestBase {
         assertNull(c.read());
         assertThrows(IOException.class, () -> new Socket("127.0.0.1", port).close());
     }
+
+    @Test
+    void serverLinesEndWithCarriageReturnAndLineFeed() throws IOException {
+        // Telnet (and the Windows console) need both characters to start a new line at the left edge.
+        try (Socket socket = new Socket("127.0.0.1", server.port())) {
+            socket.setSoTimeout(5_000);
+            ByteArrayOutputStream firstLine = new ByteArrayOutputStream();
+            int b;
+            while ((b = socket.getInputStream().read()) != -1) {
+                firstLine.write(b);
+                if (b == '\n') {
+                    break;
+                }
+            }
+            assertEquals("OK Welcome. Commands: REGISTER LOGIN JOIN MSG HISTORY QUIT\r\n",
+                    firstLine.toString(StandardCharsets.UTF_8));
+        }
+    }
 }

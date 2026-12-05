@@ -75,6 +75,8 @@ public final class ChatServer implements AutoCloseable {
     /**
      * Stops the server: no new clients, every connected client is told and disconnected,
      * and all threads are given a moment to finish. Calling it a second time does nothing.
+     *
+     * It is synchronized so that two callers (for example Ctrl+C and a test) cannot both run it at once.
      */
     @Override
     public synchronized void close() {
@@ -89,10 +91,24 @@ public final class ChatServer implements AutoCloseable {
         }
         waitFor(acceptThread); // after this, no new client can appear
 
+        List<ClientHandler> connected = new ArrayList<>(clients.keySet());
         List<Thread> clientThreads = new ArrayList<>(clients.values());
-        for (ClientHandler client : clients.keySet()) {
-            client.send(Replies.SHUTTING_DOWN);
-            client.closeSocket(); // makes that client's thread stop reading and finish
+
+        // Say goodbye from a helper thread. A client that has stopped reading would make the
+        // goodbye wait forever; this way the server waits only a moment and then carries on.
+        Thread goodbye = new Thread(() -> {
+            for (ClientHandler client : connected) {
+                client.send(Replies.SHUTTING_DOWN);
+            }
+        }, "goodbye");
+        goodbye.setDaemon(true); // a daemon thread never keeps the program alive
+        goodbye.start();
+        waitFor(goodbye);
+
+        for (ClientHandler client : connected) {
+            // Closing the socket makes that client's thread stop reading and finish. It also frees
+            // any thread that was stuck sending to this client.
+            client.closeSocket();
         }
         for (Thread thread : clientThreads) {
             waitFor(thread);

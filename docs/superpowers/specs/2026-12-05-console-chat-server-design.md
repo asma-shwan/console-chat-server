@@ -441,6 +441,25 @@ These are accepted, and listed in the README:
   counts as in its rooms. Asma runs everything on one computer, where this
   cannot happen, so no heartbeat is built.
 
+## 9a. Changes made after the final review (2026-12-05)
+
+Decided by Claude during the build and the review that followed. Asma had asked for the work to
+go ahead without further questions.
+
+- **Server lines end in `\r\n`,** not only `\n` as section 8.3 reads. Telnet on Windows and PuTTY
+  in raw mode show a bare `\n` as a staircase. Our client, `nc` and the tests accept both.
+- **Joining a room and choosing who is told about it is one locked step.** Otherwise a user who
+  joined a moment later could be told about the earlier join.
+- **A slow client:** the limitation in section 9 is stronger than "for a moment". A client that
+  stops reading entirely can hold up its room until it reads again or disconnects. Fixing that
+  needs an output queue and a writer thread for every client, which section 5 rules out. Stopping
+  the server no longer waits for such a client.
+- **Newer Java versions:** the server jar and the tests allow the SQLite driver's native library
+  explicitly, so Java 24 and later print no warnings. Checked on Java 21 and 25.
+- **At the instant of joining a busy room,** a message can reach the joiner just before the
+  `OK Joined` line. Accepted: the user is put in the room first so that an OK always means "you
+  are in".
+
 ## 10. Left to the builder
 
 - Class and method names beyond the ones suggested.

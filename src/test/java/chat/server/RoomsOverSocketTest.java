@@ -4,9 +4,12 @@ import static chat.server.Lines.live;
 import static chat.server.Lines.old;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
@@ -304,5 +307,40 @@ class RoomsOverSocketTest extends ServerTestBase {
             a.expect("--- end ---");
         }
         flood.join();
+    }
+
+    @Test
+    void closingTheServerWithPeopleInARoomShowsOnlyTheShutdownLine() {
+        join(a, "room1");
+        join(b, "room1");
+        a.expect("* user2 joined room1");
+        join(d, "room1");
+        a.expect("* user3 joined room1");
+        b.expect("* user3 joined room1");
+
+        server.close();
+
+        for (TestClient client : List.of(a, b, d)) {
+            client.expect("* Server is shutting down");
+            assertNull(client.read()); // nothing else, such as "user2 left room1", before the connection ends
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void closingTheServerDoesNotHangWhenAClientHasStoppedReading() throws InterruptedException {
+        join(a, "room1");
+        for (int i = 0; i < 100; i++) {
+            a.send("MSG room1 " + "x".repeat(500));
+            a.read();
+        }
+        // user1 now asks for far more history than a connection can hold, and never reads it.
+        // The server's thread for user1 ends up stuck in the middle of sending.
+        for (int i = 0; i < 400; i++) {
+            a.send("HISTORY room1 100");
+        }
+        Thread.sleep(1_500); // give the server time to fill the connection
+
+        assertTimeoutPreemptively(Duration.ofSeconds(15), () -> server.close());
     }
 }

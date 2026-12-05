@@ -23,6 +23,12 @@ final class ClientHandler implements Runnable, Recipient {
     /** "HISTORY room1" without a number shows this many messages. */
     private static final int DEFAULT_HISTORY_COUNT = 10;
 
+    /**
+     * Every line sent to a client ends like this: carriage return, then line feed.
+     * Telnet needs both to start the next line at the left edge of the window.
+     */
+    private static final String LINE_END = "\r\n";
+
     private final Socket socket;
     private final ChatServer server;
     private final BufferedReader in;
@@ -257,7 +263,7 @@ final class ClientHandler implements Runnable, Recipient {
         try {
             for (String line : lines) {
                 out.write(line);
-                out.write("\n");
+                out.write(LINE_END);
             }
             out.flush();
         } catch (IOException e) {

@@ -19,10 +19,24 @@ Accounts and messages are kept in a SQLite database.
 > 2. User authentication (register/login)
 > 3. Join rooms, send messages, get history
 > 4. Store chat logs in database
+>
+> **Database Schema:**
+>
+>     CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, password TEXT);
+>     CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, room TEXT, content TEXT, created_at INTEGER);
+>
+> **Protocol Example:**
+>
+>     REGISTER user1 pass1
+>     LOGIN user1 pass1
+>     JOIN room1
+>     MSG room1 Hello all!
+>     HISTORY room1 5
+>     QUIT
 
 ## What you need
 
-- JDK 21 or newer. Check with `java -version`.
+- JDK 21 or newer (tested with 21 and 25). Check with `java -version`.
 - Maven 3.9 or newer. Check with `mvn -v`.
 
 The commands below are the same on Windows, macOS and Linux.
@@ -61,6 +75,9 @@ It connects to `localhost` on port 5050. To reach a server elsewhere, give the h
 
 The server speaks plain text, so `telnet localhost 5050` or `nc localhost 5050` work as a client too.
 
+On Windows, the first start may bring up a firewall question about Java. For chatting on one
+computer either answer works; to let other computers connect, allow it.
+
 ## Commands
 
 Type these in the client. Capitals are not required.
@@ -74,8 +91,14 @@ Type these in the client. Capitals are not required.
 | `HISTORY <room> <count>` | Shows the last messages of the room. Without a count it shows 10. | `HISTORY room1 5` |
 | `QUIT` | Leaves and closes the connection. | `QUIT` |
 
-The server answers every command with a line that starts with `OK` or `ERR`. Chat messages start
-with the room name in brackets, and notices start with `*`.
+What the server sends back:
+
+- A line starting with `OK` when a command worked, or `ERR` and the reason when it did not.
+- `MSG` has no `OK` line: your own message comes back as a chat line, like everyone else sees it.
+  A chat line starts with the room name in brackets.
+- `HISTORY` answers with a block: `--- room1: last 2 messages ---`, the old messages with their
+  date, then `--- end ---`.
+- A line starting with `*` is a notice: someone joined or left, or the server is stopping.
 
 A session with two users, each in their own terminal:
 
@@ -185,10 +208,13 @@ There are more than 100 automated tests. They cover:
   Hashing protects the stored password only. Use it on one computer or a network you trust.
 - **Typing and incoming messages share one screen.** A message that arrives while you are typing
   appears in the middle of your line.
-- **Text that is not Latin depends on the terminal.** The network side is always UTF-8, but a
-  Windows console may need `chcp 65001` first to show Kurdish or Arabic properly.
-- **A very slow client can delay a room** for a moment, because the server sends to the clients
-  in a room one after another.
+- **Text that is not Latin depends on the terminal.** The network side is always UTF-8, but the
+  terminal must be UTF-8 too, both to show and to type Kurdish or Arabic. A Windows console may
+  need `chcp 65001` first.
+- **A client that stops reading can hold up its room.** The server sends to the clients in a room
+  one after another and waits for each. If one client stops taking data (its window is paused or
+  frozen) and a lot of text builds up for it, messages in that room wait until it reads again or
+  disconnects. Other rooms keep working, and the server can still be stopped.
 - **A network that drops silently is not noticed at once.** The server finds out when it next
   tries to send to that client.
 - **At the instant you join a busy room**, a message sent at that same moment can show up just

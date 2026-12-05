@@ -73,8 +73,9 @@ class ChatClientTest extends ServerTestBase {
 
     @Test
     void unknownHost() {
-        List<String> out = run("no-such-host.invalid", 5050, "QUIT\n");
-        assertEquals(List.of("Cannot connect to no-such-host.invalid:5050: unknown host"), out);
+        // "[not-an-address]" is refused by Java itself, so this test never asks the network (DNS) anything.
+        List<String> out = run("[not-an-address]", 5050, "QUIT\n");
+        assertEquals(List.of("Cannot connect to [not-an-address]:5050: unknown host"), out);
         assertEquals(1, exitCode);
     }
 }
