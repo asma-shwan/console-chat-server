@@ -8,7 +8,9 @@ import java.io.OutputStreamWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
@@ -17,6 +19,9 @@ import java.util.OptionalLong;
  * The thread reads one line at a time, works out which command it is, does it, and sends the answer.
  */
 final class ClientHandler implements Runnable, Recipient {
+
+    /** "HISTORY room1" without a number shows this many messages. */
+    private static final int DEFAULT_HISTORY_COUNT = 10;
 
     private final Socket socket;
     private final ChatServer server;
@@ -71,13 +76,9 @@ final class ClientHandler implements Runnable, Recipient {
             switch (command.verb()) {
                 case "REGISTER" -> register(command);
                 case "LOGIN" -> login(command);
-                case "JOIN", "MSG", "HISTORY" -> {
-                    if (username == null) {
-                        send(Replies.LOG_IN_FIRST);
-                    } else {
-                        send(Replies.UNKNOWN);
-                    }
-                }
+                case "JOIN" -> join(command);
+                case "MSG" -> message(command);
+                case "HISTORY" -> history(command);
                 case "QUIT" -> {
                     send(Replies.BYE);
                     return false;
@@ -146,18 +147,118 @@ final class ClientHandler implements Runnable, Recipient {
         }
     }
 
+    private void join(Command command) {
+        if (username == null) {
+            send(Replies.LOG_IN_FIRST);
+            return;
+        }
+        String room = command.rest();
+        if (room.isEmpty()) {
+            send(Replies.USAGE_JOIN);
+            return;
+        }
+        if (!Validation.isRoomName(room)) {
+            send(Replies.BAD_ROOM);
+            return;
+        }
+        // Entering the room and telling the people already in it is one step inside Rooms.
+        boolean isNew = server.rooms().join(room, this, Replies.joinedNotice(username, room));
+        if (!isNew) {
+            send(Replies.alreadyIn(room));
+            return;
+        }
+        ServerLog.log(username + " joined " + room);
+        send(Replies.joined(room));
+    }
+
+    private void message(Command command) throws SQLException {
+        if (username == null) {
+            send(Replies.LOG_IN_FIRST);
+            return;
+        }
+        List<String> args = command.args(2);
+        if (args.size() < 2) {
+            send(Replies.USAGE_MSG);
+            return;
+        }
+        String room = args.get(0);
+        String text = args.get(1);
+        if (!Validation.isRoomName(room)) {
+            send(Replies.BAD_ROOM);
+            return;
+        }
+        if (!server.rooms().isMember(room, this)) {
+            send(Replies.joinFirst(room));
+            return;
+        }
+        if (!Validation.isMessageText(text)) {
+            send(Replies.BAD_TEXT);
+            return;
+        }
+        long createdAt = System.currentTimeMillis();
+        // Save first, send second: if saving fails nothing is sent,
+        // so what people saw on screen and what is in the history never disagree.
+        server.messages().save(userId, room, text, createdAt);
+        server.rooms().send(room, server.formatter().live(room, username, text, createdAt));
+    }
+
+    private void history(Command command) throws SQLException {
+        if (username == null) {
+            send(Replies.LOG_IN_FIRST);
+            return;
+        }
+        List<String> args = command.args(2);
+        if (args.isEmpty()) {
+            send(Replies.USAGE_HISTORY);
+            return;
+        }
+        String room = args.get(0);
+        if (!Validation.isRoomName(room)) {
+            send(Replies.BAD_ROOM);
+            return;
+        }
+        if (!server.rooms().isMember(room, this)) {
+            send(Replies.joinFirst(room));
+            return;
+        }
+        int count = DEFAULT_HISTORY_COUNT;
+        if (args.size() == 2) {
+            OptionalInt asked = Validation.historyCount(args.get(1));
+            if (asked.isEmpty()) {
+                send(Replies.BAD_COUNT);
+                return;
+            }
+            count = asked.getAsInt();
+        }
+        List<StoredMessage> oldMessages = server.messages().lastMessages(room, count);
+        List<String> block = new ArrayList<>();
+        block.add(server.formatter().historyHeader(room, oldMessages.size()));
+        for (StoredMessage oldMessage : oldMessages) {
+            block.add(server.formatter().history(oldMessage));
+        }
+        block.add(MessageFormatter.HISTORY_END);
+        sendBlock(block);
+    }
+
+    /** Sends one line to this client. */
+    @Override
+    public void send(String line) {
+        sendBlock(List.of(line));
+    }
+
     /**
-     * Sends one line to this client.
+     * Sends several lines to this client as one unit.
      *
      * It is synchronized because several threads may send to the same client at the same moment
      * (its own thread answering a command, and other clients' threads delivering chat messages).
-     * The lock makes sure two lines never get mixed together.
+     * The lock makes sure lines never get mixed, and that nothing lands in the middle of a history block.
      */
-    @Override
-    public synchronized void send(String line) {
+    private synchronized void sendBlock(List<String> lines) {
         try {
-            out.write(line);
-            out.write("\n");
+            for (String line : lines) {
+                out.write(line);
+                out.write("\n");
+            }
             out.flush();
         } catch (IOException e) {
             // This client cannot be reached any more. Closing the socket makes its own thread
@@ -177,6 +278,10 @@ final class ClientHandler implements Runnable, Recipient {
 
     /** Runs once at the end of every connection, whatever the reason it ended. */
     private void cleanup() {
+        // Leave every room and tell the people who are still there.
+        for (String room : server.rooms().leaveAll(this)) {
+            server.rooms().send(room, Replies.leftNotice(username, room));
+        }
         closeSocket();
         server.clientFinished(this);
         ServerLog.log("connection closed from " + address + (username == null ? "" : " (" + username + ")"));

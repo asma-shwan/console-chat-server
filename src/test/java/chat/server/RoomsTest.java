@@ -30,15 +30,39 @@ class RoomsTest {
 
     @Test
     void joinTwiceIsFalseTheSecondTime() {
-        assertTrue(rooms.join("room1", a));
-        assertFalse(rooms.join("room1", a));
+        assertTrue(rooms.join("room1", a, "a joined"));
+        assertFalse(rooms.join("room1", a, "a joined"));
+    }
+
+    @Test
+    void joiningTellsThoseAlreadyThereButNotTheJoiner() {
+        rooms.join("room1", a, "a joined");
+        rooms.join("room1", b, "b joined");
+        assertEquals(List.of("b joined"), a.lines);
+        assertEquals(List.of(), b.lines);
+    }
+
+    @Test
+    void joiningARoomYouAreAlreadyInTellsNobody() {
+        rooms.join("room1", a, "a joined");
+        rooms.join("room1", b, "b joined");
+        rooms.join("room1", b, "b joined");
+        assertEquals(List.of("b joined"), a.lines);
+    }
+
+    @Test
+    void joiningTellsOnlyThatRoom() {
+        rooms.join("room1", a, "a joined");
+        rooms.join("room2", b, "b joined");
+        assertEquals(List.of(), a.lines);
     }
 
     @Test
     void sendReachesMembersOnly() {
-        rooms.join("room1", a);
-        rooms.join("room1", b);
-        rooms.join("room2", c);
+        rooms.join("room1", a, "");
+        rooms.join("room1", b, "");
+        rooms.join("room2", c, "");
+        a.lines.clear(); // forget the join notice
         rooms.send("room1", "hi");
         assertEquals(List.of("hi"), a.lines);
         assertEquals(List.of("hi"), b.lines);
@@ -46,17 +70,8 @@ class RoomsTest {
     }
 
     @Test
-    void sendToOthersSkipsOne() {
-        rooms.join("room1", a);
-        rooms.join("room1", b);
-        rooms.sendToOthers("room1", "note", a);
-        assertEquals(List.of(), a.lines);
-        assertEquals(List.of("note"), b.lines);
-    }
-
-    @Test
     void isMemberKnowsWhoIsWhere() {
-        rooms.join("room1", a);
+        rooms.join("room1", a, "");
         assertTrue(rooms.isMember("room1", a));
         assertFalse(rooms.isMember("room1", b));
         assertFalse(rooms.isMember("room2", a));
@@ -64,8 +79,8 @@ class RoomsTest {
 
     @Test
     void leaveAllReturnsTheRoomsSortedAndStopsDelivery() {
-        rooms.join("zebra", a);
-        rooms.join("apple", a);
+        rooms.join("zebra", a, "");
+        rooms.join("apple", a, "");
         assertEquals(List.of("apple", "zebra"), rooms.leaveAll(a));
         rooms.send("apple", "hi");
         assertEquals(List.of(), a.lines);
@@ -75,8 +90,8 @@ class RoomsTest {
 
     @Test
     void leavingDoesNotRemoveTheOthers() {
-        rooms.join("room1", a);
-        rooms.join("room1", b);
+        rooms.join("room1", a, "");
+        rooms.join("room1", b, "");
         rooms.leaveAll(a);
         rooms.send("room1", "hi");
         assertEquals(List.of("hi"), b.lines);
@@ -85,7 +100,6 @@ class RoomsTest {
     @Test
     void sendingToAnUnknownRoomDoesNothing() {
         rooms.send("nowhere", "hi");
-        rooms.sendToOthers("nowhere", "hi", a);
     }
 
     @Test
@@ -96,7 +110,7 @@ class RoomsTest {
             Listener member = new Listener();
             threads.add(new Thread(() -> {
                 for (int n = 0; n < 500; n++) {
-                    rooms.join("room1", member);
+                    rooms.join("room1", member, "joined");
                     rooms.leaveAll(member);
                 }
             }));

@@ -20,9 +20,29 @@ public final class Rooms {
 
     private final Map<String, Set<Recipient>> membersByRoom = new HashMap<>();
 
-    /** Puts someone in a room. Returns false when they were already in it. */
-    public synchronized boolean join(String room, Recipient who) {
-        return membersByRoom.computeIfAbsent(room, name -> new HashSet<>()).add(who);
+    /**
+     * Puts someone in a room and sends {@code noticeForOthers} to the people who were already there.
+     * Returns false, and tells nobody, when they were already in the room.
+     *
+     * Adding the newcomer and noting who was there before happen as one locked step. That is what
+     * guarantees that a notice about a join only goes to people who were in the room at that
+     * moment, and never to someone who came in a moment later.
+     */
+    public boolean join(String room, Recipient who, String noticeForOthers) {
+        List<Recipient> alreadyThere;
+        synchronized (this) {
+            Set<Recipient> members = membersByRoom.computeIfAbsent(room, name -> new HashSet<>());
+            alreadyThere = new ArrayList<>(members);
+            boolean isNew = members.add(who);
+            if (!isNew) {
+                return false;
+            }
+        }
+        // Sent after the lock is released, so one slow client cannot block the others.
+        for (Recipient member : alreadyThere) {
+            member.send(noticeForOthers);
+        }
+        return true;
     }
 
     public synchronized boolean isMember(String room, Recipient who) {
@@ -51,15 +71,6 @@ public final class Rooms {
     public void send(String room, String line) {
         for (Recipient member : membersOf(room)) {
             member.send(line);
-        }
-    }
-
-    /** Sends a line to everyone in the room except one (used for "user2 joined" notices). */
-    public void sendToOthers(String room, String line, Recipient except) {
-        for (Recipient member : membersOf(room)) {
-            if (member != except) {
-                member.send(line);
-            }
         }
     }
 
