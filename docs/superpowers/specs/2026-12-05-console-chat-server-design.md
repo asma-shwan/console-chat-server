@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 Owner: Asma Shwan
-Status: waiting for approval
+Status: approved by Asma on 2026-12-05 ("go ahead, think of it as we agree, do what is good")
 
 This replaces an earlier design written the same day, before the teacher's
 assignment sheet was available. Asma asked to drop that design and start
@@ -163,9 +163,9 @@ Cost: more code to explain, and the screen no longer looks like the sheet.
 Cost: nothing to show for client-side sockets, and Windows has no `telnet`
 or `nc` installed by default.
 
-Claude picked A and proposed it to Asma. It is the smallest client that
-still shows client-side networking and a second thread, and it keeps the
-screen identical to the sheet.
+Claude picked A and proposed it to Asma, who approved the design as written.
+It is the smallest client that still shows client-side networking and a
+second thread, and it keeps the screen identical to the sheet.
 
 ## 8. Design
 
@@ -366,14 +366,16 @@ joining strings with user input.
 ### 8.7 Client
 
 - **ClientMain:** reads host and port, connects.
-- **Main thread:** reads each line the user types and sends it unchanged.
-- **Listener thread:** prints each line the server sends, unchanged.
+- **Keyboard thread:** reads each line the user types and sends it unchanged.
+- **Main thread:** prints each line the server sends, unchanged.
 
 The client knows nothing about the commands. When the server closes the
 connection (after `QUIT`, or when the server stops), the client prints
-`Disconnected from server.` and exits. End of input (Ctrl+D, Ctrl+Z) or
-Ctrl+C closes the connection and exits. When the server cannot be reached,
-the client prints a clear message and exits with code 1.
+`Disconnected from server.` and exits. At end of input (Ctrl+D, Ctrl+Z, or
+input piped from a file) the client stops sending, still prints what the
+server answers, and exits when the server closes the connection. Ctrl+C
+exits at once. When the server cannot be reached, the client prints a clear
+message and exits with code 1.
 
 ### 8.8 Tests
 
@@ -456,7 +458,7 @@ These are accepted, and listed in the README:
 ## 11. Claude's calls, for Asma to check
 
 The sheet does not decide these. Each is the simplest choice that does not
-contradict it.
+contradict it. Asma approved them on 2026-12-05 without changes.
 
 1. A thin Java client is included (approach A).
 2. Passwords are hashed, and the hash is stored in the sheet's `password`
